@@ -131,9 +131,9 @@ bool Brain::playCutscene(const asset::Cutscenes& cutscenes, std::string_view nam
     m_cutscene.name = c->name;
     m_cutscene.events = c->events;
     m_cutscene.time = 0.0f;
-    m_cutscene.blendOut = c->row.blendOut;
-    m_cutscene.blockInput = c->row.blockInput;
-    startBlend(c->row.blendIn, CameraEase::EaseInOut);
+    m_cutscene.blendOut = c->settings.blendOut;
+    m_cutscene.blockInput = c->settings.blockInput;
+    startBlend(c->settings.blendIn, CameraEase::EaseInOut);
     return true;
 }
 
@@ -263,8 +263,8 @@ void Brain::update(const BrainInput& in, std::vector<std::string>* events) {
         const f32 before = m_cutscene.time;
         m_cutscene.time += in.dt;
         if (events)
-            for (const auto& [at, row] : m_cutscene.events)
-                if (at >= before && at < m_cutscene.time) events->push_back(row);
+            for (const auto& [at, reaction] : m_cutscene.events)
+                if (at >= before && at < m_cutscene.time) events->push_back(reaction);
         if (m_cutscene.time >= m_cutscene.clip->duration) {
             const asset::CameraKey last = asset::sampleCamera(*m_cutscene.clip, m_cutscene.clip->duration);
             m_pose = {last.position, last.rotation, last.fovDegrees};

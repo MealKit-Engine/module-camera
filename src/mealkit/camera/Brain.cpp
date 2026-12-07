@@ -87,8 +87,14 @@ Quat lookRotation(Vec3 forward, Vec3 up) {
 void Brain::load(const scene::Scene& flat) {
     m_cameras.clear();
     m_objects.clear();
+    m_paths.clear();
     for (const scene::Entity& e : flat.entities) {
         if (!e.name.empty()) m_objects.emplace_back(e.name, e.position);
+        if (!e.name.empty() && e.is(scene::kTypePath)) {
+            scene::ScenePath p = scene::readPath(e);
+            if (p.closed && !p.points.empty()) p.points.push_back(p.points.front());
+            m_paths.emplace_back(e.name, std::move(p.points));
+        }
         if (!e.is(scene::kTypeVirtualCamera)) continue;
         Camera c;
         c.name = e.name;
@@ -228,10 +234,15 @@ CameraPose Brain::evaluate(Camera& c, const BrainInput& in) {
     }
     case CameraBody::Rail: {
         std::vector<Vec3> path;
-        for (const std::string& name : words(f.rail)) {
-            Vec3 p;
-            if (targetOf(name, in, p)) path.push_back(p);
-        }
+        const std::vector<std::string> names = words(f.rail);
+        if (names.size() == 1) // one name that is a `path` object: follow its (smooth) points
+            for (const auto& [pathName, points] : m_paths)
+                if (pathName == names[0]) path = points;
+        if (path.empty())
+            for (const std::string& name : names) {
+                Vec3 p;
+                if (targetOf(name, in, p)) path.push_back(p);
+            }
         const Vec3 at = path.empty() ? c.position : closestOnPath(path, c.focus);
         return looking(at, hasLookAt ? lookPoint : c.focus, fov);
     }

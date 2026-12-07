@@ -91,6 +91,7 @@ private:
 
     std::vector<Camera> m_cameras;
     std::vector<std::pair<std::string, Vec3>> m_objects; // scene object positions by name (targets, rail points)
+    std::vector<std::pair<std::string, std::vector<Vec3>>> m_paths; // `path` objects by name (world points, a closed one repeats its first point), for the Rail body
     Camera m_fallback;
     i32 m_current = -2; // -2 = nothing shown yet
     Vec3 m_target;

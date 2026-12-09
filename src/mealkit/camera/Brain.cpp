@@ -219,7 +219,11 @@ CameraPose Brain::evaluate(Camera& c, const BrainInput& in) {
         f32 fraction = 1.0f;
         if (in.ray && in.ray(c.focus, c.focus + dir * (distance + f.collisionRadius), fraction)) // spring arm
             distance = std::max(0.0f, std::min(distance, fraction * (distance + f.collisionRadius) - f.collisionRadius));
-        return looking(c.focus + dir * distance, hasLookAt ? lookPoint : c.focus, fov);
+        const Vec3 eye = c.focus + dir * distance;
+        if (hasLookAt) return looking(eye, lookPoint, fov);
+        // The spring arm can shorten to nothing against a wall: aiming at the follow point would then have no direction and the
+        // camera would stop turning, so the view direction is the arm's own (the same thing at any other length)
+        return {eye, lookRotation(dir * -1.0f), fov};
     }
     case CameraBody::FirstPerson: {
         const Vec3 forward = armDirection(c.yaw, c.pitch) * -1.0f;

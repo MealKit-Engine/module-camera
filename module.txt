@@ -3,10 +3,10 @@
 @format module 1
 type engine
 name camera
-version 0.1.7
+version 0.1.8
 engine 0.9
 kind view
 layer framework
-requires asset 0.1 render 0.1 scene 0.1
+requires asset 0.1 render 0.1 scene 0.12.2
 tags camera
 summary Virtual cameras, brain blending, impulses

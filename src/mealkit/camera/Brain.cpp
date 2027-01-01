@@ -219,11 +219,24 @@ CameraPose Brain::evaluate(Camera& c, const BrainInput& in) {
         f32 fraction = 1.0f;
         if (in.ray && in.ray(c.focus, c.focus + dir * (distance + f.collisionRadius), fraction)) // spring arm
             distance = std::max(0.0f, std::min(distance, fraction * (distance + f.collisionRadius) - f.collisionRadius));
-        const Vec3 eye = c.focus + dir * distance;
+        Vec3 eye = c.focus + dir * distance;
+        // Backed against a wall the arm ends inside the character: lift the eye over it and tip the view down so the head stays in the picture,
+        // both less the longer the arm still is. Nothing changes for an arm no wall has shortened, and a ceiling stops the lift like a wall
+        // stops the arm
+        f32 look = c.pitch;
+        const f32 close = std::min(f.closeDistance, c.distance);
+        if (distance < close) {
+            const f32 pressed = 1.0f - distance / close;
+            f32 rise = f.closeRise * pressed;
+            look += std::max(0.0f, f.closePitch * kDegToRad - c.pitch) * pressed;
+            if (rise > 0.0f && in.ray(eye, eye + Vec3{0, rise + f.collisionRadius, 0}, fraction))
+                rise = std::max(0.0f, std::min(rise, fraction * (rise + f.collisionRadius) - f.collisionRadius));
+            eye.y += rise;
+        }
         if (hasLookAt) return looking(eye, lookPoint, fov);
         // The spring arm can shorten to nothing against a wall: aiming at the follow point would then have no direction and the
         // camera would stop turning, so the view direction is the arm's own (the same thing at any other length)
-        return {eye, lookRotation(dir * -1.0f), fov};
+        return {eye, lookRotation(armDirection(c.yaw, look) * -1.0f), fov};
     }
     case CameraBody::FirstPerson: {
         const Vec3 forward = armDirection(c.yaw, c.pitch) * -1.0f;

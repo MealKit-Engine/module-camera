@@ -116,6 +116,56 @@ TEST_CASE(camera, brain) {
     brain.update(in);
     TEST_CHECK(std::fabs(brain.pose().position.y - focus.y - 0.5f) < 1e-4f);
 }
+
+// A wall right behind the target: the arm has no room, and without the lift the eye would sit at the follow point, inside the character
+TEST_CASE(camera, brain_wall_behind) {
+    camera::Brain brain;
+    brain.load(scene::Scene{});
+    scene::VirtualCameraFields follow;
+    follow.yaw = 0.0f;
+    follow.pitch = 15.0f;
+    follow.distance = 5.0f;
+    follow.closeDistance = 1.2f;
+    follow.closeRise = 1.1f;
+    follow.closePitch = 45.0f;
+    brain.setFallback(follow);
+    camera::BrainInput in;
+    in.dt = 0.1f;
+    in.hasTarget = true;
+    const Vec3 focus{0.0f, follow.height, 0.0f};
+    // The wall is 0.4 m from the follow point along any ray that isn't straight up; no ceiling
+    in.ray = [](Vec3 from, Vec3 to, f32& fraction) {
+        const Vec3 d = to - from;
+        if (std::fabs(d.x) < 1e-4f && std::fabs(d.z) < 1e-4f) return false;
+        return fraction = 0.4f / length(d), true;
+    };
+    brain.update(in);
+    const Vec3 eye = brain.pose().position;
+    const f32 arm = 0.4f - follow.collisionRadius, pressed = 1.0f - arm / 1.2f, lift = 1.1f * pressed;
+    const f32 up = std::sin(15.0f * 3.14159265f / 180.0f);
+    TEST_CHECK(std::fabs(eye.y - (focus.y + arm * up + lift)) < 1e-3f);
+    TEST_CHECK(eye.y - focus.y > 0.5f); // over the head of a 1.8 m character (0.1 m above the follow point)
+    // Tipped down toward the head, from 15 degrees part of the way to 45
+    TEST_CHECK(std::fabs(brain.pose().forward().y + std::sin((15.0f + 30.0f * pressed) * 3.14159265f / 180.0f)) < 1e-3f);
+    // A ceiling 0.5 m above the eye holds the lift at that height less the margin
+    in.ray = [](Vec3 from, Vec3 to, f32& fraction) {
+        const Vec3 d = to - from;
+        const bool straightUp = std::fabs(d.x) < 1e-4f && std::fabs(d.z) < 1e-4f;
+        return fraction = (straightUp ? 0.5f : 0.4f) / length(d), true;
+    };
+    brain.update(in);
+    TEST_CHECK(std::fabs(brain.pose().position.y - (focus.y + arm * up + 0.5f - follow.collisionRadius)) < 1e-3f);
+    // No wall: the arm as before
+    in.ray = nullptr;
+    brain.update(in);
+    TEST_CHECK(std::fabs(length(brain.pose().position - focus) - 5.0f) < 1e-3f && std::fabs(brain.pose().forward().y + up) < 1e-3f);
+    // closeDistance 0 switches the lift off
+    follow.closeDistance = 0.0f;
+    brain.setFallback(follow);
+    in.ray = [](Vec3 from, Vec3 to, f32& fraction) { return fraction = 0.4f / length(to - from), true; };
+    brain.update(in);
+    TEST_CHECK(std::fabs(length(brain.pose().position - focus) - arm) < 1e-3f);
+}
 #endif
 
 } // namespace

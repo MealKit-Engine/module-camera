@@ -55,18 +55,25 @@ public:
     // Plays a cutscene now (blends in over its blendIn). Solo staging calls it directly; shared cutscenes from a tick event
     bool playCutscene(const asset::Cutscenes& cutscenes, std::string_view name);
     void stopCutscene(); // blends back over blendOut
-    bool cutscenePlaying() const { return m_cutscene.clip != nullptr; }
-    bool blocksInput() const { return m_cutscene.clip && m_cutscene.blockInput; }
+    bool cutscenePlaying() const { return m_cutscene.playing; }
+    bool cutsceneMovesCamera() const { return m_cutscene.clip != nullptr; } // false: none, or one that leaves the camera to the game
+    bool blocksInput() const { return m_cutscene.playing && m_cutscene.blockInput; }
+    // The cutscene says that the players' characters aren't drawn while it plays (actors stand in for them). For the code that draws them
+    bool hidesPlayers() const { return m_cutscene.playing && m_stage.stage && m_stage.stage->hidePlayers; }
 
     // Every frame. events gets the feedback rows of cutscene events crossed this update
     void update(const BrainInput& in, std::vector<std::string>* events = nullptr);
+
+    // What a playing cutscene shows besides its camera, nullptr without any. Until the next update
+    const asset::StageFrame* stage() const { return m_stage.stage ? &m_stage : nullptr; }
 
     const CameraPose& pose() const { return m_pose; }
     // Horizontal forward of the shown camera (for turning move input into a world direction)
     Vec3 flatForward() const;
     // Name of the camera currently shown ("" = fallback, "cutscene:<name>" during a cutscene)
     std::string currentName() const;
-    // Fills viewport, view/projection, camera position and listener direction
+    // Fills viewport, view/projection, camera position and listener direction. While a cutscene with more than a camera move plays, also frame.staging: then
+    // render::SceneDraw shows its actors and moves its objects, and the engine plays its sounds, effects and subtitles. Points into this brain
     void apply(render::Viewport viewport, f32 nearPlane, f32 farPlane, render::FrameParams& frame) const;
 
     struct Camera {
@@ -98,14 +105,16 @@ private:
     bool m_hasTarget = false;
 
     struct Playing {
-        const asset::CameraClip* clip = nullptr;
+        bool playing = false;
+        const asset::CameraClip* clip = nullptr; // null: the cutscene leaves the camera to the game
         std::shared_ptr<const asset::CameraClip> hold; // keeps the clip alive across table reloads
         std::string name;
         std::vector<std::pair<f32, std::string>> events;
-        f32 time = 0.0f;
+        f32 time = 0.0f, length = 0.0f;
         f32 blendOut = 0.0f;
         bool blockInput = false;
     } m_cutscene;
+    asset::StageFrame m_stage; // what else it does, for apply
 
     CameraPose m_pose, m_from;
     f32 m_blend = 1.0f, m_blendSeconds = 0.0f; // progress 0..1 from m_from

@@ -106,6 +106,7 @@ void Brain::load(const scene::Scene& flat) {
     }
     m_current = -2;
     m_cutscene = {};
+    m_stage.stage = nullptr;
     m_blend = 1.0f;
 }
 
@@ -131,23 +132,32 @@ bool Brain::active(std::string_view name) const {
 
 bool Brain::playCutscene(const asset::Cutscenes& cutscenes, std::string_view name) {
     const asset::Cutscenes::Cutscene* c = cutscenes.find(name);
-    if (!c || !c->clip) return false;
+    if (!c || !c->playable()) return false;
+    if (!c->clip) stopCutscene(); // the game's camera goes on
     m_cutscene.hold = c->clip;
     m_cutscene.clip = c->clip.get();
     m_cutscene.name = c->name;
     m_cutscene.events = c->events;
+    m_cutscene.playing = true;
     m_cutscene.time = 0.0f;
+    m_cutscene.length = c->length;
+    m_stage.stage = c->stage;
+    m_stage.seconds = 0.0f;
+    ++m_stage.serial;
     m_cutscene.blendOut = c->settings.blendOut;
     m_cutscene.blockInput = c->settings.blockInput;
-    startBlend(c->settings.blendIn, CameraEase::EaseInOut);
+    if (m_cutscene.clip) startBlend(c->settings.blendIn, CameraEase::EaseInOut);
     return true;
 }
 
 void Brain::stopCutscene() {
-    if (!m_cutscene.clip) return;
-    startBlend(m_cutscene.blendOut, CameraEase::EaseInOut);
+    if (!m_cutscene.playing) return;
+    m_stage.stage = nullptr;
+    if (m_cutscene.clip) {
+        startBlend(m_cutscene.blendOut, CameraEase::EaseInOut);
+        m_current = -2; // re-pick without starting another blend
+    }
     m_cutscene = {};
-    m_current = -2; // re-pick without starting another blend
 }
 
 void Brain::startBlend(f32 seconds, CameraEase e) {
@@ -287,15 +297,18 @@ void Brain::update(const BrainInput& in, std::vector<std::string>* events) {
     quiet.zoom = 0.0f;
     quiet.move = {};
     quiet.rise = 0.0f;
-    if (m_cutscene.clip) {
+    if (m_cutscene.playing) {
         const f32 before = m_cutscene.time;
         m_cutscene.time += in.dt;
         if (events)
             for (const auto& [at, reaction] : m_cutscene.events)
                 if (at >= before && at < m_cutscene.time) events->push_back(reaction);
-        if (m_cutscene.time >= m_cutscene.clip->duration) {
-            const asset::CameraKey last = asset::sampleCamera(*m_cutscene.clip, m_cutscene.clip->duration);
-            m_pose = {last.position, last.rotation, last.fovDegrees};
+        m_stage.seconds = m_cutscene.time;
+        if (m_cutscene.time >= m_cutscene.length) {
+            if (m_cutscene.clip) {
+                const asset::CameraKey last = asset::sampleCamera(*m_cutscene.clip, m_cutscene.length);
+                m_pose = {last.position, last.rotation, last.fovDegrees};
+            }
             stopCutscene(); // blends from the last frame back to the game camera
         }
     }
@@ -334,7 +347,7 @@ Vec3 Brain::flatForward() const {
 }
 
 std::string Brain::currentName() const {
-    if (m_cutscene.clip) return "cutscene:" + m_cutscene.name;
+    if (m_cutscene.playing) return "cutscene:" + m_cutscene.name;
     return m_current >= 0 ? m_cameras[static_cast<size_t>(m_current)].name : std::string();
 }
 
@@ -347,6 +360,7 @@ void Brain::apply(render::Viewport viewport, f32 nearPlane, f32 farPlane, render
                      perspectiveReversedZ(m_pose.fovDegrees * kDegToRad, width / height, nearPlane, farPlane);
     frame.cameraPos = m_pose.position;
     frame.cameraForward = forward;
+    frame.staging = stage();
 }
 
 } // namespace mealkit::camera
